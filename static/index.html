@@ -300,9 +300,14 @@ async function answerQuiz(btn) {
 
 async function evaluate() {
   const txt = document.getElementById('recall').value.trim();
-  if (!txt) return;
+  if (!txt) {
+    const ta = document.getElementById('recall');
+    ta.focus();
+    ta.placeholder = 'Écris d\u2019abord ta réponse de mémoire \u270D\uFE0F';
+    return;
+  }
   const btn = document.getElementById('eval-btn');
-  btn.disabled = true; btn.textContent = 'Le mentor réfléchit…';
+  btn.disabled = true; btn.textContent = 'Le mentor réfléchit… (20-30 s)';
   const box = document.getElementById('mentor');
   box.innerHTML = '<div class="spin"></div>';
   const r = await api('/api/evaluate', {
