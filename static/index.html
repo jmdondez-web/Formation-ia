@@ -264,7 +264,7 @@ function render() {
     <div class="q">✍️ ${esc(L.question_ouverte)}</div>
     <div class="hint">Réponds de mémoire, avec tes mots. Je t'évalue sur le fond.</div>
     <textarea id="recall" placeholder="Ta réponse..."></textarea>
-    <button class="primary" id="eval-btn" onclick="evaluate()">Évaluer ma réponse</button>
+    <button class="primary" id="eval-btn" onclick="evaluateAnswer()">Évaluer ma réponse</button>
     <div id="mentor"></div>
   </div>`;
 
@@ -298,7 +298,7 @@ async function answerQuiz(btn) {
   document.getElementById('recall-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-async function evaluate() {
+async function evaluateAnswer() {
   const txt = document.getElementById('recall').value.trim();
   if (!txt) {
     const ta = document.getElementById('recall');
