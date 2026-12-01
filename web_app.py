@@ -67,6 +67,9 @@ def _set_cert_progress(cert_id, data):
     _save(PROGRESS_FILE, db)
 
 
+# --------------------------------------------------
+# Leçons : génération + cache (stable pour la révision espacée)
+# --------------------------------------------------
 def _lesson_cached(cert_id, index):
     cache = _load(CACHE_FILE, {})
     return cache.get(f"{cert_id}:{index}")
@@ -78,6 +81,9 @@ def _cache_lesson(cert_id, index, lecon):
     _save(CACHE_FILE, cache)
 
 
+# --------------------------------------------------
+# Routes
+# --------------------------------------------------
 @app.before_request
 def _check_key():
     if not MENTOR_API_KEY or not request.path.startswith("/api/"):
