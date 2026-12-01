@@ -202,6 +202,9 @@ async function showHome() {
   h += '</div>';
   h += '<p class="hint">Choisis une piste. Chaque leçon est courte, avec un quiz corrigé et une question à laquelle tu réponds de mémoire — je t\'évalue comme un mentor.</p>';
   app.innerHTML = h;
+  const v = await api('/api/version');
+  if (!v.error) app.insertAdjacentHTML('beforeend',
+    `<p class="hint" style="text-align:center">Python ${v.python} · Flask ${v.flask} · mistralai ${v.mistralai} · Telegram ${v.python_telegram_bot} · ${v.modele}</p>`);
 }
 
 function startCert(id, index) {

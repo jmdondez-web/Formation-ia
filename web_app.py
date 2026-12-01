@@ -127,6 +127,29 @@ def apple_touch_icon():
     return _icon_png("apple-touch-icon")
 
 
+@app.route("/api/version")
+def version():
+    """Numéros de version (Python, libs, modèle) affichés dans l'appli."""
+    import platform
+    from importlib import metadata
+
+    def _v(paquet):
+        try:
+            return metadata.version(paquet)
+        except Exception:
+            return "?"
+
+    return jsonify(
+        {
+            "python": platform.python_version(),
+            "flask": _v("flask"),
+            "mistralai": _v("mistralai"),
+            "python_telegram_bot": _v("python-telegram-bot"),
+            "modele": mentor.MODEL,
+        }
+    )
+
+
 @app.route("/api/certs")
 def certs():
     data = []
