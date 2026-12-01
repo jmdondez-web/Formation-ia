@@ -5,13 +5,14 @@
 # Claude, évalue les réponses libres, et sauvegarde la progression.
 # ============================================
 
+import base64
 import json
 import logging
 import os
 import threading
 from datetime import datetime
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 
 import curriculum
 import mentor
@@ -66,9 +67,6 @@ def _set_cert_progress(cert_id, data):
     _save(PROGRESS_FILE, db)
 
 
-# --------------------------------------------------
-# Leçons : génération + cache (stable pour la révision espacée)
-# --------------------------------------------------
 def _lesson_cached(cert_id, index):
     cache = _load(CACHE_FILE, {})
     return cache.get(f"{cert_id}:{index}")
@@ -80,9 +78,6 @@ def _cache_lesson(cert_id, index, lecon):
     _save(CACHE_FILE, cache)
 
 
-# --------------------------------------------------
-# Routes
-# --------------------------------------------------
 @app.before_request
 def _check_key():
     if not MENTOR_API_KEY or not request.path.startswith("/api/"):
@@ -100,6 +95,30 @@ def index():
     with open(os.path.join("static", "index.html"), "r", encoding="utf-8") as f:
         html = f.read()
     return html.replace("__MENTOR_KEY__", MENTOR_API_KEY)
+
+
+# --------------------------------------------------
+# Icônes PWA : les PNG sont stockés en base64 dans static/*.png.b64
+# (le repo ne contient pas de binaire), servis ici en image/png.
+# --------------------------------------------------
+def _icon_png(nom):
+    with open(os.path.join("static", f"{nom}.png.b64"), "r") as f:
+        return Response(base64.b64decode(f.read()), mimetype="image/png")
+
+
+@app.route("/icon-192.png")
+def icon_192():
+    return _icon_png("icon-192")
+
+
+@app.route("/icon-512.png")
+def icon_512():
+    return _icon_png("icon-512")
+
+
+@app.route("/apple-touch-icon.png")
+def apple_touch_icon():
+    return _icon_png("apple-touch-icon")
 
 
 @app.route("/api/certs")
