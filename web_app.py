@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 
+# Taille max d'upload (PDF) : échec rapide en 413 plutôt qu'un transfert qui traîne.
+app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024
+
 PROGRESS_FILE = "web_progress.json"
 CACHE_FILE = "lessons_cache.json"
 
@@ -295,11 +298,31 @@ def translate_notes():
 
 @app.route("/api/extract", methods=["POST"])
 def extract_pdf():
-    """Extraction de texte d'un PDF (upload) pour remplir la zone « mes notes »."""
+    """Extraction de texte d'un PDF (upload) pour remplir la zone « mes notes ».
+
+    Deux formats acceptés :
+    - multipart classique (champ « fichier ») ;
+    - corps brut = octets du PDF (envoyé par la PWA, plus fiable sur mobile),
+      nom du fichier dans l'en-tête X-Fichier-Nom encodé en base64 UTF-8.
+    """
+    import base64
+    import io
+
     f = request.files.get("fichier")
-    if not f or not f.filename:
+    if f is not None:
+        filename = f.filename or ""
+        stream = f.stream
+    else:
+        nom_b64 = request.headers.get("X-Fichier-Nom", "")
+        try:
+            filename = base64.b64decode(nom_b64).decode("utf-8", "replace") if nom_b64 else ""
+        except Exception:
+            filename = ""
+        stream = io.BytesIO(request.get_data(cache=False))
+
+    if not filename:
         return jsonify({"error": "Aucun fichier reçu."}), 400
-    if not f.filename.lower().endswith(".pdf"):
+    if not filename.lower().endswith(".pdf"):
         return jsonify({"error": "Seuls les fichiers PDF sont acceptés."}), 400
     try:
         import pypdf
@@ -313,7 +336,7 @@ def extract_pdf():
             }
         ), 501
     try:
-        reader = pypdf.PdfReader(f.stream)
+        reader = pypdf.PdfReader(stream)
         pages = [page.extract_text() or "" for page in reader.pages]
         texte = "\n\n".join(p.strip() for p in pages if p.strip())
     except Exception as e:

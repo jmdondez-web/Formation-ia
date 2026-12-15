@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-15 (3)
+- Fix upload PDF depuis Google Drive (Android) : lecture locale du fichier avant envoi (un fichier Drive « virtuel » non téléchargé est détecté immédiatement avec un message explicite), envoi en octets bruts + nom en en-tête base64 (plus fiable que multipart), garde-fou > 25 Mo côté client et 60 Mo côté serveur (413 rapide).
+
 ## 2026-12-15 (2)
 - Contrôle des notes (bloquant) : audit avant le plan — erreurs factuelles, incohérences, obsolescence, points à vérifier, langue détectée ; l'apprenant corrige ou valide (PR #10).
 - Import PDF : « 📄 Importer un PDF » extrait le texte côté serveur (`pypdf`, ajouté aux requirements) ; PDF scanné détecté et signalé (OCR non inclus).
