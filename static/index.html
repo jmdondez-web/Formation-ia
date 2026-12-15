@@ -209,7 +209,7 @@ async function showHome() {
   app.innerHTML = h;
   const v = await api('/api/version');
   if (!v.error) app.insertAdjacentHTML('beforeend',
-    `<p class="hint" style="text-align:center">Python ${v.python} · Flask ${v.flask} · mistralai ${v.mistralai} · Telegram ${v.python_telegram_bot} · ${v.modele}</p>`);
+    `<p class="hint" style="text-align:center">${v.app ? `<b>Mentor ${esc(v.app)}</b> · ` : ''}Python ${v.python} · Flask ${v.flask} · mistralai ${v.mistralai} · Telegram ${v.python_telegram_bot} · ${v.modele}</p>`);
 }
 
 function startCert(id, index) {

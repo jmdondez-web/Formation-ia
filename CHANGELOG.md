@@ -1,0 +1,27 @@
+# Changelog
+
+## 2026-12-15
+- Suppression des pistes de test « claude » et « linux » (PR #7) : l'accueil ne liste plus que les formations créées à la demande.
+- Nouveau : « Apprendre depuis mes notes » (PR #8) — coller un cours ou des notes, le plan et les leçons s'appuient uniquement sur ce contenu (règles anti-invention dans les prompts, notes stockées dans `formations.json`).
+- Badge de version : la version de l'appli (commit + date Git) s'affiche en tête du pied de page (PR #9).
+
+## 2026-12-01
+- PWA installable : manifest, icônes, service worker (`mentor-ia-v1`).
+- Bug « Évaluer ma réponse » : `evaluate()` entrait en conflit avec `document.evaluate()` natif — renommée `evaluateAnswer()` (`d8d2564`).
+- Route `/api/version` + pied de version (Python, libs, modèle) (`4211267`), feedback réponse vide et durée d'évaluation indiquée (`5ca5d90`).
+
+## 2026-11-21
+- Déploiement validé de bout en bout dans le LXC 103 (services systemd mentor-web / mentor-rappels / mentor-bot).
+- Correctifs d'installation : python-telegram-bot >= 21 (`e16ee09`), mistralai < 2 (`dc7b053`), max_tokens relevés — le modèle raisonne par défaut (`3cb8408`).
+
+## 2026-11-13
+- Flux « formation à la demande » : carte « Apprendre ce qui t'intéresse », `/api/plan`, création/suppression de formations `perso-*` (PR #5).
+
+## 2026-11-12
+- Migration API Anthropic → Mistral AI, `mistral-large-latest` (PR #4).
+
+## 2026-10-01
+- File « à revoir » + mode révision dans la SPA (PR #2) ; verrou global sur les stores JSON, écriture atomique, `MENTOR_API_KEY` protégeant `/api/*` (PR #3).
+
+## 2026-09-30
+- Règles d'honnêteté / anti-hallucination dans les system prompts (PR #1) ; retrait du chat_id Telegram fui.
