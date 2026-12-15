@@ -12,6 +12,10 @@ _entraîne_ (il ne délivre pas de diplôme officiel).
 
 Sur l'accueil, la carte « ✨ Apprendre ce qui t'intéresse » laisse décrire librement ce qu'on veut apprendre. Le mentor propose un plan (3-4 modules, json_schema strict, règles d'honnêteté), l'apprenant le valide ou le modifie, et la piste est créée dans `formations.json` — supprimable depuis l'accueil avec sa progression.
 
+### 📝 Apprendre depuis ses propres notes
+
+Sur la même carte, « Apprendre depuis mes notes » permet de coller un cours, des notes ou un extrait de manuel. Le plan est alors construit uniquement à partir de ce contenu, et chaque leçon s'appuie exclusivement sur les notes (rien d'inventé, rien d'externe). Les notes sont stockées avec la formation dans `formations.json` et purgées à sa suppression.
+
 ## Deux façons de l'utiliser
 
 - **🌐 Mentor web (`web_app.py`)** — une page responsive (téléphone, tablette,

@@ -87,6 +87,9 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
   (récupération active, chunking, double codage, élaboration, répétition espacée,
   format TDAH). Sorties JSON **garanties** via `response_format` json_schema strict (sorties structurées Mistral).
   `evaluer_reponse` garde le même schéma strict EVAL_SCHEMA.
+  `generer_lecon(..., notes=...)` et `proposer_plan(demande, notes=...)` gèrent le
+  mode « depuis mes notes » : le contenu s'appuie UNIQUEMENT sur les notes fournies
+  (règles anti-invention dans les prompts, `NOTES_PLAN_SYSTEM`).
 - `curriculum.py` — `CURRICULA` est **vide** (pistes de test retirées) ; toutes les
   pistes viennent de `formations.json`, même structure `cert_id → modules[] → sujets[]`.
   Les leçons sont **générées dynamiquement** par le mentor (pas de contenu en dur),
@@ -107,7 +110,9 @@ avec un message clair — c'est le seul point qui bloque le fonctionnement compl
   `formations.json` — pistes sur mesure créées via la carte « Apprendre ce qui t'intéresse »
   (`POST /api/plan` propose, `POST /api/formations` valide et crée, `DELETE /api/formations/<id>`
   supprime avec progression et cache). Les pistes perso sont marquées `perso` par
-  `curriculum.list_certs()`.
+  `curriculum.list_certs()`. Une piste créée « depuis mes notes » porte un champ
+  `notes` supplémentaire (contenu de référence de l'apprenant), réinjecté à chaque
+  génération de leçon et purgé à la suppression.
 
 ### Bot Telegram historique (chemin parallèle)
 
