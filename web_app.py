@@ -260,6 +260,82 @@ def formations_delete(cert_id):
     return jsonify({"deleted": deleted})
 
 
+@app.route("/api/audit", methods=["POST"])
+def audit_notes():
+    """Contrôle des notes AVANT la formation : erreurs, incohérences,
+    obsolescence, langue. Bloquant côté UI : l'apprenant valide ou corrige."""
+    body = request.get_json(force=True)
+    notes = (body.get("notes") or "").strip()
+    if len(notes) < 40:
+        return jsonify({"error": "Colle au moins quelques lignes de notes à relire."}), 400
+    try:
+        result = mentor.auditer_notes(notes)
+    except Exception as e:
+        logger.exception("Échec audit des notes")
+        return jsonify({"error": f"Audit impossible : {e}"}), 502
+    return jsonify(result)
+
+
+@app.route("/api/translate", methods=["POST"])
+def translate_notes():
+    """Traduit les notes en français (ex. cours PDF importé en anglais)."""
+    body = request.get_json(force=True)
+    notes = (body.get("notes") or "").strip()
+    if len(notes) < 40:
+        return jsonify({"error": "Notes trop courtes pour une traduction."}), 400
+    try:
+        texte = mentor.traduire_notes(notes)
+    except Exception as e:
+        logger.exception("Échec traduction des notes")
+        return jsonify({"error": f"Traduction impossible : {e}"}), 502
+    if not texte.strip():
+        return jsonify({"error": "Traduction vide, réessaie."}), 502
+    return jsonify({"texte": texte})
+
+
+@app.route("/api/extract", methods=["POST"])
+def extract_pdf():
+    """Extraction de texte d'un PDF (upload) pour remplir la zone « mes notes »."""
+    f = request.files.get("fichier")
+    if not f or not f.filename:
+        return jsonify({"error": "Aucun fichier reçu."}), 400
+    if not f.filename.lower().endswith(".pdf"):
+        return jsonify({"error": "Seuls les fichiers PDF sont acceptés."}), 400
+    try:
+        import pypdf
+    except ImportError:
+        return jsonify(
+            {
+                "error": (
+                    "Extraction PDF indisponible : pypdf n'est pas installé "
+                    "sur le serveur (pip install pypdf)."
+                )
+            }
+        ), 501
+    try:
+        reader = pypdf.PdfReader(f.stream)
+        pages = [page.extract_text() or "" for page in reader.pages]
+        texte = "\n\n".join(p.strip() for p in pages if p.strip())
+    except Exception as e:
+        logger.exception("Échec extraction PDF")
+        return jsonify({"error": f"Extraction impossible : {e}"}), 502
+    if len(texte) < 40:
+        return jsonify(
+            {
+                "error": (
+                    "Aucun texte extrait : ce PDF est probablement scanné "
+                    "(images), l'extraction nécessite un OCR."
+                )
+            }
+        ), 422
+    # Garde-fou : tronque les documents très longs (contexte du modèle).
+    limite = 100_000
+    tronque = len(texte) > limite
+    if tronque:
+        texte = texte[:limite]
+    return jsonify({"texte": texte, "pages": len(reader.pages), "tronque": tronque})
+
+
 @app.route("/api/lesson")
 def lesson():
     cert_id = request.args.get("cert", "")

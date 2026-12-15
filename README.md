@@ -16,6 +16,8 @@ Sur l'accueil, la carte « ✨ Apprendre ce qui t'intéresse » laisse décrire 
 
 Sur la même carte, « Apprendre depuis mes notes » permet de coller un cours, des notes ou un extrait de manuel. Le plan est alors construit uniquement à partir de ce contenu, et chaque leçon s'appuie exclusivement sur les notes (rien d'inventé, rien d'externe). Les notes sont stockées avec la formation dans `formations.json` et purgées à sa suppression.
 
+Avant de construire la formation, les notes sont **relues** (contrôle bloquant) : erreurs factuelles, incohérences internes, contenu obsolète, points à vérifier. L'apprenant corrige ou valide avant de continuer. Un PDF peut être importé directement (extraction de texte côté serveur via `pypdf`), et des notes en langue étrangère peuvent être traduites en français avant l'audit.
+
 ## Deux façons de l'utiliser
 
 - **🌐 Mentor web (`web_app.py`)** — une page responsive (téléphone, tablette,

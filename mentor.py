@@ -326,6 +326,115 @@ def proposer_plan(demande, notes=None):
     return json.loads(_texte(response))
 
 
+# --------------------------------------------------
+# Contrôle des notes : audit + traduction (avant formation)
+# --------------------------------------------------
+AUDIT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "langue": {"type": "string"},
+        "resume": {"type": "string"},
+        "avis": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "gravite": {
+                        "type": "string",
+                        "enum": ["erreur", "incoherence", "obsolete", "doute", "info"],
+                    },
+                    "extrait": {"type": "string"},
+                    "commentaire": {"type": "string"},
+                },
+                "required": ["gravite", "extrait", "commentaire"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["langue", "resume", "avis"],
+    "additionalProperties": False,
+}
+
+AUDIT_SYSTEM = (
+    "Tu es un relecteur technique rigoureux et honnête. On te donne les notes "
+    "personnelles d'un apprenant qui vont servir de SEULE base à une formation. "
+    "Ta mission : les relire AVANT, pour que des erreurs ne soient pas enseignées. "
+    "Cherche :\n"
+    "• ERREUR : fait manifestement faux (commande, syntaxe, définition, chiffre).\n"
+    "• INCOHERENCE : les notes se contredisent d'un passage à l'autre.\n"
+    "• OBSOLETE : contenu daté (vieille version d'un outil, procédure dépassée, "
+    "fonction retirée) — précise ce qui a changé si tu le sais avec certitude.\n"
+    "• DOUTE : point que tu ne peux pas vérifier avec certitude.\n"
+    "• INFO : remarque utile sans être un problème (prérequis manquant, angle mort).\n\n"
+    "RÈGLES D'HONNÊTETÉ (non négociables) :\n"
+    "• Ne JAMAIS inventer une erreur : des notes saines sont un résultat valide "
+    "et attendu. En leur absence, `avis` est une liste vide.\n"
+    "• Chaque avis cite un `extrait` court, MOT POUR MOT tiré des notes.\n"
+    "• Si tu n'es pas certain, gravité « doute » et dis-le dans `commentaire`.\n"
+    "• `langue` = code de la langue dominante des notes (fr, en, nl…).\n"
+    "• `resume` : 1-2 phrases en français sur la couverture des notes.\n"
+    "• `commentaire` en français, concret et actionnable."
+)
+
+
+def auditer_notes(notes):
+    """
+    Relit les notes de l'apprenant avant d'en faire une formation :
+    erreurs factuelles, incohérences, obsolescence, points douteux.
+    Retourne {langue, resume, avis[]}. Liste vide = notes saines.
+    """
+    prompt = (
+        "NOTES À RELIRE :\n"
+        "---\n"
+        f"{notes}\n"
+        "---\n\n"
+        "Relis ces notes comme un relecteur technique. Liste les problèmes "
+        "réels ; s'il n'y en a pas, renvoie une liste `avis` vide."
+    )
+    client = _client()
+    response = client.chat.complete(
+        model=MODEL,
+        max_tokens=6000,
+        messages=[
+            {"role": "system", "content": AUDIT_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        response_format={
+            "type": "json_schema",
+            "json_schema": {"name": "audit", "schema": AUDIT_SCHEMA, "strict": True},
+        },
+    )
+    return json.loads(_texte(response))
+
+
+def traduire_notes(notes):
+    """
+    Traduit les notes en français (ex. PDF de cours en anglais).
+    Traduction fidèle : rien d'ajouté, rien de retiré.
+    """
+    client = _client()
+    response = client.chat.complete(
+        model=MODEL,
+        max_tokens=8000,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Tu es un traducteur professionnel. Traduis le texte "
+                    "fourni en français, fidèlement : n'ajoute rien, ne "
+                    "résume pas, ne supprime rien. Conserve la structure "
+                    "(paragraphes, listes, titres) et les termes techniques "
+                    "— garde l'original entre parenthèses quand le terme "
+                    "anglais est d'usage courant. Réponds uniquement avec la "
+                    "traduction, sans commentaire."
+                ),
+            },
+            {"role": "user", "content": notes},
+        ],
+    )
+    return _texte(response)
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     lecon = generer_lecon(
