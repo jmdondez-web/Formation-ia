@@ -129,8 +129,9 @@ def apple_touch_icon():
 
 @app.route("/api/version")
 def version():
-    """Numéros de version (Python, libs, modèle) affichés dans l'appli."""
+    """Numéros de version (appli, Python, libs, modèle) affichés dans l'appli."""
     import platform
+    import subprocess
     from importlib import metadata
 
     def _v(paquet):
@@ -139,8 +140,26 @@ def version():
         except Exception:
             return "?"
 
+    def _git():
+        # Version de l'appli = commit + date du dépôt (si git est disponible).
+        try:
+            sha = subprocess.run(
+                ["git", "rev-parse", "--short", "HEAD"],
+                capture_output=True, text=True, timeout=5,
+            ).stdout.strip()
+            date = subprocess.run(
+                ["git", "log", "-1", "--format=%cs"],
+                capture_output=True, text=True, timeout=5,
+            ).stdout.strip()
+            if sha:
+                return f"{sha} ({date})" if date else sha
+        except Exception:
+            pass
+        return ""
+
     return jsonify(
         {
+            "app": _git(),
             "python": platform.python_version(),
             "flask": _v("flask"),
             "mistralai": _v("mistralai"),
