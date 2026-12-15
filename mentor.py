@@ -135,21 +135,50 @@ def _texte(response):
     return "".join(getattr(fragment, "text", "") or "" for fragment in contenu)
 
 
-def generer_lecon(cert_titre, module_titre, sujet, position, total):
+def generer_lecon(cert_titre, module_titre, sujet, position, total, notes=None):
     """
     Génère une leçon structurée (titre, contenu, points clés, quiz QCM,
     question ouverte de rappel) pour un sujet donné.
+
+    Si `notes` est fourni (contenu personnel de l'apprenant), la leçon
+    s'appuie UNIQUEMENT sur ce contenu : rien d'inventé, rien d'externe.
     """
-    prompt = (
-        f"Certification visée : {cert_titre}\n"
-        f"Module : {module_titre}\n"
-        f"Sujet précis de cette leçon (n°{position + 1}/{total}) : {sujet}\n\n"
-        "Rédige la leçon. Le champ `contenu` fait 120-180 mots en Markdown. "
-        "`points_cles` liste 3 idées à retenir. `quiz` teste le point clé "
-        "(4 choix A/B/C/D préfixés, ex. 'A) ...', une seule bonne réponse, "
-        "plus une brève explication). `question_ouverte` est une question de "
-        "RAPPEL ACTIF à laquelle l'apprenant répond de mémoire, avec ses mots."
-    )
+    if notes:
+        prompt = (
+            f"Formation : {cert_titre}\n"
+            f"Module : {module_titre}\n"
+            f"Sujet précis de cette leçon (n°{position + 1}/{total}) : {sujet}\n\n"
+            "CONTENU DE RÉFÉRENCE DE L'APPRENANT (ses notes personnelles) :\n"
+            "---\n"
+            f"{notes}\n"
+            "---\n\n"
+            "Rédige la leçon en t'appuyant UNIQUEMENT sur ce contenu de référence.\n"
+            "RÈGLES (non négociables) :\n"
+            "• N'apporte AUCUN fait, terme, chiffre ou exemple absent des notes : "
+            "pas de complément externe, même « évident ».\n"
+            "• Si les notes ne couvrent pas assez le sujet pour faire la leçon, "
+            "dis-le explicitement dans `contenu` (ex. « tes notes ne couvrent pas "
+            "ce point ») et enseigne ce que les notes permettent, sans inventer.\n"
+            "• Reformule et structure : c'est ton rôle de mentor. Le vocabulaire "
+            "des notes doit être expliqué avec les mots des notes.\n\n"
+            "Le champ `contenu` fait 120-180 mots en Markdown. `points_cles` "
+            "liste 3 idées à retenir, toutes issues des notes. `quiz` teste le "
+            "point clé (4 choix A/B/C/D préfixés, ex. 'A) ...', une seule bonne "
+            "réponse, plus une brève explication). `question_ouverte` est une "
+            "question de RAPPEL ACTIF à laquelle l'apprenant répond de mémoire, "
+            "portant sur les notes."
+        )
+    else:
+        prompt = (
+            f"Certification visée : {cert_titre}\n"
+            f"Module : {module_titre}\n"
+            f"Sujet précis de cette leçon (n°{position + 1}/{total}) : {sujet}\n\n"
+            "Rédige la leçon. Le champ `contenu` fait 120-180 mots en Markdown. "
+            "`points_cles` liste 3 idées à retenir. `quiz` teste le point clé "
+            "(4 choix A/B/C/D préfixés, ex. 'A) ...', une seule bonne réponse, "
+            "plus une brève explication). `question_ouverte` est une question de "
+            "RAPPEL ACTIF à laquelle l'apprenant répond de mémoire, avec ses mots."
+        )
     client = _client()
     response = client.chat.complete(
         model=MODEL,
@@ -237,22 +266,56 @@ PLAN_SCHEMA = {
 }
 
 
-def proposer_plan(demande):
+NOTES_PLAN_SYSTEM = (
+    "Tu es un concepteur de formations pour adultes, dont des personnes TDAH. "
+    "Tu transformes les NOTES PERSONNELLES d'un apprenant en plan de formation.\n"
+    "• Le plan doit être ATTEIGNABLE : 3 à 4 modules maximum, 3 à 4 sujets par module.\n"
+    "• Progression logique du plus simple au plus avancé, dans l'esprit des notes.\n"
+    "• Chaque sujet est une phrase précise et autonome, REFORMULÉE à partir du "
+    "contenu des notes (on doit pouvoir enseigner ce point en une leçon courte).\n\n"
+    "RÈGLES D'HONNÊTETÉ (non négociables) :\n"
+    "• Chaque sujet doit venir du contenu fourni : n'ajoute AUCUN sujet, notion "
+    "ou outil absent des notes, même pour « compléter » logiquement.\n"
+    "• Si les notes sont trop minces pour un plan complet, propose moins de "
+    "modules plutôt que d'inventer.\n"
+    "• `titre` court avec un emoji, reflétant le thème des notes ; "
+    "`description` en une phrase, ton positif."
+)
+
+
+def proposer_plan(demande, notes=None):
     """
     Transforme une demande libre (« je veux apprendre X ») en plan de
     formation (titre, description, modules de sujets). Rien n'est sauvegardé
     ici : c'est l'apprenant qui valide le plan côté web.
+
+    Si `notes` est fourni, le plan est construit UNIQUEMENT à partir de ce
+    contenu personnel ; `demande` sert alors d'indication d'intention
+    (facultative).
     """
-    prompt = (
-        f'Demande de l\'apprenant : "{demande}"\n\n'
-        "Propose le plan de formation correspondant. Réponds en français."
-    )
+    if notes:
+        prompt = (
+            "NOTES DE L'APPRENANT :\n"
+            "---\n"
+            f"{notes}\n"
+            "---\n\n"
+            + (f"Intention de l'apprenant : \"{demande}\"\n\n" if demande else "")
+            + "Construis le plan de formation correspondant, uniquement à partir "
+            "des notes ci-dessus. Réponds en français."
+        )
+        system = NOTES_PLAN_SYSTEM
+    else:
+        prompt = (
+            f"Demande de l'apprenant : \"{demande}\"\n\n"
+            "Propose le plan de formation correspondant. Réponds en français."
+        )
+        system = PLAN_SYSTEM
     client = _client()
     response = client.chat.complete(
         model=MODEL,
         max_tokens=6000,  # idem
         messages=[
-            {"role": "system", "content": PLAN_SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": prompt},
         ],
         response_format={

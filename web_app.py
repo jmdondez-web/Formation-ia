@@ -176,10 +176,18 @@ def plan():
     (rien n'est sauvegardé tant que l'apprenant ne valide pas)."""
     body = request.get_json(force=True)
     demande = (body.get("demande") or "").strip()
-    if len(demande) < 3:
-        return jsonify({"error": "Décris ce que tu veux apprendre en quelques mots."}), 400
+    notes = (body.get("notes") or "").strip()
+    if len(demande) < 3 and len(notes) < 40:
+        return jsonify(
+            {
+                "error": (
+                    "Décris ce que tu veux apprendre en quelques mots, "
+                    "ou colle au moins quelques lignes de notes."
+                )
+            }
+        ), 400
     try:
-        proposition = mentor.proposer_plan(demande)
+        proposition = mentor.proposer_plan(demande, notes=notes or None)
     except Exception as e:
         logger.exception("Échec proposition de plan")
         return jsonify({"error": f"Plan impossible : {e}"}), 502
@@ -191,6 +199,7 @@ def formations_create():
     """Valide un plan proposé : la formation est créée et listée à l'accueil."""
     body = request.get_json(force=True)
     p = body.get("plan") or {}
+    notes = (body.get("notes") or "").strip()
     modules = p.get("modules") or []
     if not p.get("titre") or not modules:
         return jsonify({"error": "Plan invalide."}), 400
@@ -205,6 +214,10 @@ def formations_create():
     }
     if not cert["modules"]:
         return jsonify({"error": "Plan invalide."}), 400
+    if notes:
+        # Formation « depuis mes notes » : le contenu de référence est stocké
+        # avec la piste et réinjecté à chaque génération de leçon.
+        cert["notes"] = notes
     cert_id = "perso-" + datetime.now().strftime("%Y%m%d%H%M%S")
     curriculum.add_formation(cert_id, cert)
     logger.info("Formation sur mesure créée : %s (%s)", cert_id, cert["titre"])
@@ -242,7 +255,10 @@ def lesson():
     lecon = _lesson_cached(cert_id, index)
     if lecon is None:
         try:
-            lecon = mentor.generer_lecon(cert["titre"], module["titre"], sujet, pos, total)
+            lecon = mentor.generer_lecon(
+                cert["titre"], module["titre"], sujet, pos, total,
+                notes=cert.get("notes"),
+            )
             _cache_lesson(cert_id, index, lecon)
         except Exception as e:
             logger.exception("Échec génération leçon")

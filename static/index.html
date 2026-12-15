@@ -184,7 +184,12 @@ async function showHome() {
     <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Décris ce que tu veux apprendre : je propose un plan, tu valides, on commence sereinement.</p>
     <input class="text" id="demande" placeholder="Ex. la photographie de nuit, Docker, le vocabulaire du vin…"
       onkeydown="if(event.key==='Enter')proposePlan()">
-    <button class="primary" id="plan-btn" onclick="proposePlan()">Proposer un plan</button>
+    <button class="ghost" id="notes-toggle" style="margin-top:8px" onclick="toggleNotes()">📝 Apprendre depuis mes notes (optionnel)</button>
+    <div id="notes-box" style="display:none;margin-top:8px">
+      <textarea id="notes" rows="6" placeholder="Colle ici ton cours, tes notes, un extrait de manuel…"></textarea>
+      <div class="hint">Le plan et les leçons s'appuieront uniquement sur ce contenu — rien d'inventé.</div>
+    </div>
+    <button class="primary" id="plan-btn" style="margin-top:10px" onclick="proposePlan()">Proposer un plan</button>
     <div id="plan-preview"></div>
   </div>`;
   h += '<div class="certs">';
@@ -344,21 +349,33 @@ function next() {
 
 // ---------- Formation à la demande ----------
 let pendingPlan = null;
+let pendingNotes = '';
+
+function toggleNotes() {
+  const box = document.getElementById('notes-box');
+  const btn = document.getElementById('notes-toggle');
+  const show = box.style.display === 'none';
+  box.style.display = show ? 'block' : 'none';
+  btn.textContent = show ? '🙈 Masquer mes notes' : '📝 Apprendre depuis mes notes (optionnel)';
+  if (show) document.getElementById('notes').focus();
+}
 
 async function proposePlan() {
   const v = document.getElementById('demande').value.trim();
-  if (!v) return;
+  const n = (document.getElementById('notes') || { value: '' }).value.trim();
+  if (!v && !n) { document.getElementById('demande').focus(); return; }
   const btn = document.getElementById('plan-btn');
   btn.disabled = true; btn.textContent = 'Je réfléchis…';
   const prev = document.getElementById('plan-preview');
   prev.innerHTML = '<div class="spin"></div>';
   const r = await api('/api/plan', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ demande: v })
+    body: JSON.stringify({ demande: v, notes: n })
   });
   btn.disabled = false; btn.textContent = 'Proposer un plan';
   if (r.error) { prev.innerHTML = `<div class="note bad">⚠️ ${esc(r.error)}</div>`; return; }
   pendingPlan = r.plan;
+  pendingNotes = n;
   renderPlanPreview();
 }
 
@@ -374,7 +391,7 @@ function renderPlanPreview() {
     for (const s of (m.sujets || [])) { n++; h += `<li style="font-size:14px">${esc(s)}</li>`; }
     h += '</ul></div>';
   }
-  h += `<div class="hint">${n} leçons courtes au total.</div></div>`;
+  h += `<div class="hint">${n} leçons courtes au total.${pendingNotes ? ' 📋 Construites à partir de tes notes.' : ''}</div></div>`;
   h += `<button class="primary" onclick="confirmPlan()">Valider cette formation</button>`;
   h += `<button class="ghost" onclick="document.getElementById('plan-preview').innerHTML='';document.getElementById('demande').focus()">Modifier ma demande</button>`;
   prev.innerHTML = h;
@@ -386,10 +403,11 @@ async function confirmPlan() {
   prev.innerHTML = '<div class="spin"></div>';
   const r = await api('/api/formations', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ plan: pendingPlan })
+    body: JSON.stringify({ plan: pendingPlan, notes: pendingNotes })
   });
   if (r.error) { prev.innerHTML = `<div class="note bad">⚠️ ${esc(r.error)}</div>`; return; }
   pendingPlan = null;
+  pendingNotes = '';
   showHome();
 }
 
