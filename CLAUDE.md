@@ -81,7 +81,9 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
 
 - `web_app.py` — serveur Flask. Sert `static/index.html` et expose l'API JSON :
   `/api/certs`, `/api/lesson`, `/api/answer` (QCM), `/api/evaluate` (réponse libre),
-  `/api/progress`, `/api/review` (file des leçons ratées).
+  `/api/progress`, `/api/review` (file des leçons ratées), `/api/audit`
+  (contrôle des notes avant formation), `/api/translate` (traduction FR),
+  `/api/extract` (extraction de texte PDF via `pypdf`).
 - `mentor.py` — cœur IA. `generer_lecon()` et `evaluer_reponse()` appellent l'API
   Mistral (`mistral-large-latest`) avec un **system prompt fondé sur les neurosciences**
   (récupération active, chunking, double codage, élaboration, répétition espacée,
@@ -90,6 +92,11 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
   `generer_lecon(..., notes=...)` et `proposer_plan(demande, notes=...)` gèrent le
   mode « depuis mes notes » : le contenu s'appuie UNIQUEMENT sur les notes fournies
   (règles anti-invention dans les prompts, `NOTES_PLAN_SYSTEM`).
+  `auditer_notes()` relit les notes AVANT la formation (`AUDIT_SCHEMA` :
+  langue, résumé, avis avec gravité erreur/incoherence/obsolete/doute/info —
+  liste vide = notes saines, ne jamais inventer de problèmes). Le contrôle est
+  **bloquant** côté UI : l'apprenant corrige ou valide explicitement.
+  `traduire_notes()` traduit fidèlement en français (notes/PDF en anglais).
 - `curriculum.py` — `CURRICULA` est **vide** (pistes de test retirées) ; toutes les
   pistes viennent de `formations.json`, même structure `cert_id → modules[] → sujets[]`.
   Les leçons sont **générées dynamiquement** par le mentor (pas de contenu en dur),

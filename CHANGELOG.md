@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15 (2)
+- Contrôle des notes (bloquant) : audit avant le plan — erreurs factuelles, incohérences, obsolescence, points à vérifier, langue détectée ; l'apprenant corrige ou valide (PR #10).
+- Import PDF : « 📄 Importer un PDF » extrait le texte côté serveur (`pypdf`, ajouté aux requirements) ; PDF scanné détecté et signalé (OCR non inclus).
+- Traduction : des notes en langue étrangère peuvent être traduites en français avant l'audit (`/api/translate`).
+
 ## 2026-12-15
 - Suppression des pistes de test « claude » et « linux » (PR #7) : l'accueil ne liste plus que les formations créées à la demande.
 - Nouveau : « Apprendre depuis mes notes » (PR #8) — coller un cours ou des notes, le plan et les leçons s'appuient uniquement sur ce contenu (règles anti-invention dans les prompts, notes stockées dans `formations.json`).

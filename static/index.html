@@ -187,7 +187,13 @@ async function showHome() {
     <button class="ghost" id="notes-toggle" style="margin-top:8px" onclick="toggleNotes()">📝 Apprendre depuis mes notes (optionnel)</button>
     <div id="notes-box" style="display:none;margin-top:8px">
       <textarea id="notes" rows="6" placeholder="Colle ici ton cours, tes notes, un extrait de manuel…"></textarea>
-      <div class="hint">Le plan et les leçons s'appuieront uniquement sur ce contenu — rien d'inventé.</div>
+      <div style="margin-top:6px">
+        <label class="ghost" style="display:inline-block;margin:0">📄 Importer un PDF
+          <input type="file" id="notes-file" accept="application/pdf" style="display:none" onchange="importNotesFile(this)">
+        </label>
+        <span class="hint" id="import-note" style="margin-left:8px"></span>
+      </div>
+      <div class="hint">Le plan et les leçons s'appuieront uniquement sur ce contenu — rien d'inventé. Tes notes sont d'abord relues : erreurs, contradictions, contenu daté, langue.</div>
     </div>
     <button class="primary" id="plan-btn" style="margin-top:10px" onclick="proposePlan()">Proposer un plan</button>
     <div id="plan-preview"></div>
@@ -365,17 +371,95 @@ async function proposePlan() {
   const n = (document.getElementById('notes') || { value: '' }).value.trim();
   if (!v && !n) { document.getElementById('demande').focus(); return; }
   const btn = document.getElementById('plan-btn');
-  btn.disabled = true; btn.textContent = 'Je réfléchis…';
   const prev = document.getElementById('plan-preview');
+  if (n) {
+    // Contrôle des notes d'abord : bloquant, l'apprenant valide ou corrige.
+    btn.disabled = true; btn.textContent = 'Je relis tes notes…';
+    prev.innerHTML = '<div class="spin"></div>';
+    const a = await api('/api/audit', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ notes: n })
+    });
+    if (a.error) { btn.disabled = false; btn.textContent = 'Proposer un plan'; prev.innerHTML = `<div class="note bad">⚠️ ${esc(a.error)}</div>`; return; }
+    btn.disabled = false; btn.textContent = 'Proposer un plan';
+    renderAudit(a);
+    return;
+  }
+  requestPlan(v, n);
+}
+
+function graviteLabel(g) {
+  return { erreur: '❌ Erreur', incoherence: '⚡ Incohérence', obsolete: '🕰 Obsolète', doute: '❔ À vérifier', info: 'ℹ️ Remarque' }[g] || '❔ À vérifier';
+}
+
+function renderAudit(a) {
+  const prev = document.getElementById('plan-preview');
+  let h = `<div class="card" style="margin-top:12px;padding:14px">
+    <b>🔍 Contrôle de tes notes</b>
+    <div style="font-size:14px;color:var(--muted);margin:6px 0 4px">${esc(a.resume || '')}</div>`;
+  if ((a.avis || []).length) {
+    for (const av of a.avis || []) {
+      h += `<div class="note bad" style="margin-top:8px">
+        <b>${graviteLabel(av.gravite)}</b> · « ${esc(av.extrait || '')} »<br>
+        <span style="font-size:14px">${esc(av.commentaire || '')}</span>
+      </div>`;
+    }
+  } else {
+    h += `<div class="note ok" style="margin-top:8px">✅ Rien à signaler : notes saines.</div>`;
+  }
+  h += `<div class="hint" style="margin-top:8px">Corrige tes notes si besoin, puis continue — les leçons s'appuieront sur ce que tu laisses.</div>`;
+  h += `</div>`;
+  if (a.langue && a.langue !== 'fr') {
+    h += `<button class="ghost" onclick="translateNotes(this)">🌐 Traduire mes notes en français (langue détectée : ${esc(a.langue)})</button>`;
+  }
+  h += `<button class="primary" onclick="requestPlan(document.getElementById('demande').value.trim(), document.getElementById('notes').value.trim())">Continuer avec ces notes</button>`;
+  h += `<button class="ghost" onclick="document.getElementById('notes').focus();document.getElementById('notes').scrollIntoView({behavior:'smooth',block:'center'})">Modifier mes notes</button>`;
+  prev.innerHTML = h;
+  prev.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function translateNotes(btn) {
+  const n = document.getElementById('notes').value.trim();
+  if (!n) return;
+  btn.disabled = true; btn.textContent = 'Traduction en cours…';
+  const r = await api('/api/translate', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ notes: n })
+  });
+  if (r.error) { btn.disabled = false; btn.textContent = '🌐 Traduire mes notes en français'; alert(r.error); return; }
+  document.getElementById('notes').value = r.texte;
+  const prev = document.getElementById('plan-preview');
+  prev.innerHTML = `<div class="note ok">🌍 Notes traduites en français — elles sont relues à la validation du plan. Relance « Proposer un plan ».</div>`;
+  document.getElementById('plan-btn').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function importNotesFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const note = document.getElementById('import-note');
+  note.textContent = '⏳ Extraction…';
+  const fd = new FormData();
+  fd.append('fichier', file);
+  const r = await api('/api/extract', { method: 'POST', body: fd });
+  if (r.error) { note.textContent = ''; alert(r.error); return; }
+  const ta = document.getElementById('notes');
+  ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + r.texte;
+  note.textContent = `📄 ${r.pages} page${r.pages > 1 ? 's' : ''} importée${r.pages > 1 ? 's' : ''}${r.tronque ? ' (tronqué : document très long)' : ''}`;
+}
+
+async function requestPlan(demande, notes) {
+  const btn = document.getElementById('plan-btn');
+  const prev = document.getElementById('plan-preview');
+  btn.disabled = true; btn.textContent = 'Je réfléchis…';
   prev.innerHTML = '<div class="spin"></div>';
   const r = await api('/api/plan', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ demande: v, notes: n })
+    body: JSON.stringify({ demande, notes })
   });
   btn.disabled = false; btn.textContent = 'Proposer un plan';
   if (r.error) { prev.innerHTML = `<div class="note bad">⚠️ ${esc(r.error)}</div>`; return; }
   pendingPlan = r.plan;
-  pendingNotes = n;
+  pendingNotes = notes;
   renderPlanPreview();
 }
 
