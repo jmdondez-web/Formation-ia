@@ -4,9 +4,9 @@ Plateforme de formation en français, pensée pour un apprentissage adapté **TD
 leçons courtes fondées sur les neurosciences de l'apprentissage, quiz corrigés, et
 rappels de révision espacée (J+1, J+3, J+7).
 
-Deux cibles de certification : **`claude`** (Anthropic) et **`linux`** (fondamentaux
-orientés LPIC-1 / LFCS). Le mentor _entraîne_ à l'examen (il ne délivre pas le
-diplôme officiel).
+Toutes les formations sont créées **à la demande** (les pistes de test
+historiques `claude` et `linux` ont été retirées le 15/12/2026). Le mentor
+_entraîne_ (il ne délivre pas de diplôme officiel).
 
 ## Formation à la demande
 
@@ -27,7 +27,7 @@ Sur l'accueil, la carte « ✨ Apprendre ce qui t'intéresse » laisse décrire 
 - ❓ Quiz à choix multiple corrigé immédiatement
 - ✍️ Question ouverte de **rappel actif** : tu réponds de mémoire, le mentor évalue
   le fond et te donne un feedback + un conseil de mémorisation
-- 📊 Progression sauvegardée par certification
+- 📊 Progression sauvegardée par formation
 - 🔁 Leçons ratées : file « à revoir » qui les repropose jusqu'à réussite
 - 🔔 Rappels de révision espacée sur Telegram
 
@@ -161,7 +161,7 @@ chiffré par Tailscale).
 | `web_app.py`         | Serveur Flask du mentor web (page + API)                    |
 | `static/index.html`  | Interface responsive (tél/tablette)                         |
 | `mentor.py`          | Génération de leçons + évaluation via l'API Mistral          |
-| `curriculum.py`      | Curriculums des pistes `claude` et `linux`                  |
+| `curriculum.py`      | Machinerie des formations (pistes dans `formations.json`)   |
 | `reminders.py`       | Rappels Telegram basés sur la progression web               |
 | `bot_telegram.py`    | Le bot Telegram historique et ses commandes                 |
 | `certifications.py`  | Contenu curé des leçons/examens (source du bot)             |

@@ -6,7 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Bot Telegram de formation IA en français, pensé pour un apprentissage adapté TDAH
 (leçons courtes, quiz, répétition espacée). L'utilisateur progresse par
-**certifications** : la première, `claude`, prépare à la certification Anthropic.
+**formations** : toutes sont créées à la demande via la web app (les pistes de
+test historiques `claude` et `linux` ont été retirées le 15/12/2026).
 Le bot _entraîne_ à l'examen, il ne délivre pas de diplôme officiel. Tout le texte
 utilisateur est en français.
 
@@ -74,8 +75,9 @@ inline dans `bot_telegram.py`.
 ### Web app "Mentor IA" (chemin principal, actuel)
 
 Application Flask responsive (tél/tablette) où l'utilisateur suit des leçons et se
-fait corriger « comme un vrai mentor », avec des rappels Telegram. Vise deux
-certifications : **`claude`** (Anthropic) et **`linux`** (fondamentaux LPIC-1/LFCS).
+fait corriger « comme un vrai mentor », avec des rappels Telegram. Toutes les
+formations sont créées à la demande et vivent dans `formations.json` ; les pistes
+de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
 
 - `web_app.py` — serveur Flask. Sert `static/index.html` et expose l'API JSON :
   `/api/certs`, `/api/lesson`, `/api/answer` (QCM), `/api/evaluate` (réponse libre),
@@ -85,10 +87,11 @@ certifications : **`claude`** (Anthropic) et **`linux`** (fondamentaux LPIC-1/LF
   (récupération active, chunking, double codage, élaboration, répétition espacée,
   format TDAH). Sorties JSON **garanties** via `response_format` json_schema strict (sorties structurées Mistral).
   `evaluer_reponse` garde le même schéma strict EVAL_SCHEMA.
-- `curriculum.py` — `CURRICULA[cert_id] → modules[] → sujets[]`. Les leçons sont
-  **générées dynamiquement** par le mentor (pas de contenu en dur), puis **mises en
-  cache** dans `lessons_cache.json` (stable pour la révision espacée). Indexation par
-  index global à plat, comme le reste du projet.
+- `curriculum.py` — `CURRICULA` est **vide** (pistes de test retirées) ; toutes les
+  pistes viennent de `formations.json`, même structure `cert_id → modules[] → sujets[]`.
+  Les leçons sont **générées dynamiquement** par le mentor (pas de contenu en dur),
+  puis **mises en cache** dans `lessons_cache.json` (stable pour la révision espacée).
+  Indexation par index global à plat, comme le reste du projet.
 - `static/index.html` — SPA mobile-first, JS vanilla, thème clair/sombre, rendu
   Markdown minimal maison. Flux : choix de piste → leçon + points clés → QCM corrigé
   → question ouverte de rappel actif évaluée par le mentor → suivante.
@@ -150,5 +153,4 @@ vérifiée toutes les heures).
   brut** si Telegram rejette le Markdown (`BadRequest`). Le Markdown doit rester
   compatible Telegram (`*gras*`, blocs ` ``` `).
 - Les ids de modèles Mistral sont cités par **id exact** (ex. `mistral-large-latest`,
-  `mistral-medium-latest`, `mistral-small-latest`). Les ids de modèles Claude restent cités par id exact dans le contenu enseigné (certification `claude`) — c'est aussi le contenu
-  enseigné, ne pas inventer de suffixes de date.
+  `mistral-medium-latest`, `mistral-small-latest`). Ne pas inventer de suffixes de date.
