@@ -81,14 +81,18 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
 
 - `web_app.py` — serveur Flask. Sert `static/index.html` et expose l'API JSON :
   `/api/certs`, `/api/lesson`, `/api/answer` (QCM), `/api/evaluate` (réponse libre),
-  `/api/progress`, `/api/review` (file des leçons ratées), `/api/audit`
+  `/api/progress`, `/api/review` (file des leçons ratées), `/api/recall` +
+  `/api/recall_answer` (exercice de rappel à format varié), `/api/fiches`
+  (fiches enregistrées), `/api/audit`
   (contrôle des notes avant formation), `/api/translate` (traduction FR),
   `/api/extract` (extraction de texte PDF via `pypdf`).
 - `mentor.py` — cœur IA. `generer_lecon()` et `evaluer_reponse()` appellent l'API
   Mistral (`mistral-large-latest`) avec un **system prompt fondé sur les neurosciences**
   (récupération active, chunking, double codage, élaboration, répétition espacée,
   format TDAH). Sorties JSON **garanties** via `response_format` json_schema strict (sorties structurées Mistral).
-  `evaluer_reponse` garde le même schéma strict EVAL_SCHEMA.
+  `evaluer_reponse` garde le même schéma strict EVAL_SCHEMA. `generer_exercice_recall()`
+  produit l'exercice de rappel de fin de leçon en 3 formats (qcm / cas / fiche,
+  `RECALL_SCHEMA` strict) : le mentor produit le contenu, l'apprenant coche ou répond court.
   `generer_lecon(..., notes=...)` et `proposer_plan(demande, notes=...)` gèrent le
   mode « depuis mes notes » : le contenu s'appuie UNIQUEMENT sur les notes fournies
   (règles anti-invention dans les prompts, `NOTES_PLAN_SYSTEM`).
@@ -104,7 +108,7 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
   Indexation par index global à plat, comme le reste du projet.
 - `static/index.html` — SPA mobile-first, JS vanilla, thème clair/sombre, rendu
   Markdown minimal maison. Flux : choix de piste → leçon + points clés → QCM corrigé
-  → question ouverte de rappel actif évaluée par le mentor → suivante.
+  → exercice de rappel actif à format varié (QCM, cas pratique, fiche à cocher : tiré au hasard côté serveur, mis en cache par leçon) → fiche enregistrée → suivante.
 - `reminders.py` — rappels Telegram (J+1/J+3/J+7) lus depuis `web_progress.json`,
   envoyés à `TELEGRAM_CHAT_ID`, état dans `reminders_state.json`.
 
@@ -114,6 +118,7 @@ avec un message clair — c'est le seul point qui bloque le fonctionnement compl
 **Persistance web** : `web_progress.json` = `{cert_id: {index, completed[], a_revoir[], last_ts}}`,
   écrit à chaque action. `a_revoir` liste les index ratés (QCM ou question ouverte),
   reproposés jusqu'à réussite via le mode révision de la SPA (bouton « Réviser » sur l'accueil).
+  **fiches.json** — trace pédagogique écrite après chaque exercice de rappel : {cert_id: {index: {titre, format, points, correct, ts}}} (points validés + explication), consultable via « 💾 Mes fiches ».
   `formations.json` — pistes sur mesure créées via la carte « Apprendre ce qui t'intéresse »
   (`POST /api/plan` propose, `POST /api/formations` valide et crée, `DELETE /api/formations/<id>`
   supprime avec progression et cache). Les pistes perso sont marquées `perso` par

@@ -9,6 +9,7 @@ import base64
 import json
 import logging
 import os
+import random
 import threading
 from datetime import datetime
 
@@ -27,6 +28,7 @@ app.config["MAX_CONTENT_LENGTH"] = 60 * 1024 * 1024
 
 PROGRESS_FILE = "web_progress.json"
 CACHE_FILE = "lessons_cache.json"
+FICHES_FILE = "fiches.json"  # trace pédagogique de chaque leçon terminée
 
 # Clé d'accès API (optionnelle) : si MENTOR_API_KEY est définie dans .env,
 # toutes les routes /api/* exigent l'en-tête X-Mentor-Key (ou ?key=).
@@ -477,6 +479,151 @@ def evaluate():
     result["arevoir"] = len(a_revoir)
 
     return jsonify(result)
+
+
+# --------------------------------------------------
+# Exercice de rappel actif : format varié + fiches enregistrées
+# --------------------------------------------------
+@app.route("/api/recall")
+def recall():
+    """Exercice de rappel actif de fin de leçon : format tiré au hasard
+    (QCM, cas pratique ou fiche à valider), stable par leçon (cache).
+    Le mentor produit le contenu, l'apprenant coche / choisit / répond court.
+    La correction ne quitte jamais le serveur."""
+    cert_id = request.args.get("cert", "")
+    index = int(request.args.get("index", 0))
+    lecon = _lesson_cached(cert_id, index)
+    if not lecon:
+        return jsonify({"error": "Leçon introuvable"}), 404
+
+    cache = _load(CACHE_FILE, {})
+    key = f"{cert_id}:{index}:recall"
+    exo = cache.get(key)
+    if exo is None:
+        fmt = random.choice(("qcm", "cas", "fiche"))
+        info = curriculum.get_sujet(cert_id, index)
+        sujet = info[2] if info else lecon["titre"]
+        try:
+            exo = mentor.generer_exercice_recall(sujet, lecon["titre"], lecon["points_cles"], fmt)
+        except Exception as e:
+            logger.exception("Échec génération de l'exercice de rappel")
+            return jsonify({"error": f"Exercice impossible : {e}"}), 502
+        cache[key] = exo
+        _save(CACHE_FILE, cache)
+
+    safe = {
+        "format": exo.get("format", "fiche"),
+        "enonce": exo.get("enonce", ""),
+        "choix": exo.get("choix", []),
+    }
+    if safe["format"] == "fiche":
+        safe["points"] = [p["texte"] for p in exo.get("points", [])]
+    return jsonify(safe)
+
+
+@app.route("/api/recall_answer", methods=["POST"])
+def recall_answer():
+    """Corrige la réponse à l'exercice de rappel, met à jour la file
+    « à revoir » et enregistre la fiche de la leçon (trace pédagogique),
+    quel que soit le format et le résultat."""
+    body = request.get_json(force=True)
+    cert_id = body.get("cert", "")
+    index = int(body.get("index", 0))
+    reponse = body.get("reponse")
+
+    lecon = _lesson_cached(cert_id, index)
+    cache = _load(CACHE_FILE, {})
+    exo = cache.get(f"{cert_id}:{index}:recall")
+    if not exo or not lecon:
+        return jsonify({"error": "Exercice introuvable"}), 404
+
+    fmt = exo.get("format", "fiche")
+    correct = False
+    feedback = ""
+    conseil = ""
+    score = None
+    fiche_points = []
+
+    if fmt == "qcm":
+        bonne = exo.get("reponse", "A")
+        correct = (reponse or "").strip().upper() == bonne
+        feedback = exo.get("explication", "")
+        choix = exo.get("choix", [])
+        i = "ABCD".find(bonne)
+        bonne_txt = choix[i].strip() if 0 <= i < len(choix) else ""
+        fiche_points = [f"{exo.get('enonce', '')} — {bonne_txt}", feedback] + lecon.get("points_cles", [])
+    elif fmt == "cas":
+        reponse_txt = (reponse or "").strip()
+        if not reponse_txt:
+            return jsonify({"error": "Réponse vide"}), 400
+        info = curriculum.get_sujet(cert_id, index)
+        sujet = info[2] if info else lecon["titre"]
+        try:
+            result = mentor.evaluer_reponse(sujet, exo.get("enonce", ""), exo.get("attendu", ""), reponse_txt)
+        except Exception as e:
+            logger.exception("Échec évaluation du cas pratique")
+            return jsonify({"error": f"Évaluation impossible : {e}"}), 502
+        correct = bool(result.get("correct"))
+        score = result.get("score")
+        feedback = result.get("feedback", "")
+        conseil = result.get("conseil", "")
+        fiche_points = [exo.get("enonce", ""), f"Résolution : {exo.get('explication', '')}"] + lecon.get("points_cles", [])
+    else:  # fiche
+        attendus = [bool(p.get("correct")) for p in exo.get("points", [])]
+        recus = [bool(v) for v in (reponse or [])]
+        if len(recus) != len(attendus):
+            recus = (recus + [False] * len(attendus))[: len(attendus)]
+        correct = recus == attendus
+        fiche_points = [p["texte"] for p, ok in zip(exo.get("points", []), attendus) if ok] + lecon.get("points_cles", [])
+        feedback = "" if correct else "Certaines cases étaient à cocher ou à décocher — regarde la correction."
+
+    prog = _cert_progress(cert_id)
+    a_revoir = prog.setdefault("a_revoir", [])
+    if correct:
+        if index in a_revoir:
+            a_revoir.remove(index)
+    elif index not in a_revoir:
+        a_revoir.append(index)
+    prog["a_revoir"] = a_revoir
+    prog["last_ts"] = datetime.now().isoformat()
+    _set_cert_progress(cert_id, prog)
+
+    fiches = _load(FICHES_FILE, {})
+    fiches.setdefault(cert_id, {})[str(index)] = {
+        "titre": lecon.get("titre", ""),
+        "format": fmt,
+        "points": fiche_points,
+        "correct": correct,
+        "ts": datetime.now().isoformat(),
+    }
+    _save(FICHES_FILE, fiches)
+
+    resp = {
+        "format": fmt,
+        "correct": correct,
+        "feedback": feedback,
+        "arevoir": len(a_revoir),
+    }
+    if conseil:
+        resp["conseil"] = conseil
+    if score is not None:
+        resp["score"] = score
+    if fmt == "qcm":
+        resp["bonne"] = exo.get("reponse", "A")
+    if fmt == "fiche":
+        resp["correction"] = [
+            {"texte": p["texte"], "correct": bool(p.get("correct"))} for p in exo.get("points", [])
+        ]
+    return jsonify(resp)
+
+
+@app.route("/api/fiches")
+def fiches():
+    """Fiches enregistrées des leçons terminées (trace pédagogique)."""
+    cert_id = request.args.get("cert", "")
+    data = _load(FICHES_FILE, {}).get(cert_id, {})
+    indexes = sorted(data, key=lambda k: int(k))
+    return jsonify({"cert": cert_id, "fiches": [data[k] for k in indexes]})
 
 
 @app.route("/api/review")
