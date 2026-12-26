@@ -225,6 +225,109 @@ def evaluer_reponse(sujet, question, reponse_attendue, reponse_user):
     return json.loads(_texte(response))
 
 
+# --------------------------------------------------
+# Exercice de rappel actif : format varié (QCM, cas, fiche)
+# --------------------------------------------------
+RECALL_SYSTEM = (
+    "Tu es un mentor expert pour un adulte motivé, avec un TDAH, en français. "
+    "Tu prépares l'exercice de RAPPEL ACTIF qui suit une leçon : tu produis "
+    "le contenu, l'apprenant réagit (coche, choisit ou répond très court). "
+    "Ton exercice porte UNIQUEMENT sur la leçon fournie : n'introduis aucun "
+    "fait, terme ou exemple absent de son contenu.\n"
+    "RÈGLES D'HONNÊTETÉ (non négociables) :\n"
+    "• N'invente rien. Un champ qui ne s'applique pas au format demandé reste "
+    "vide : liste vide, chaîne vide, et reponse = \"A\" si le format n'est pas "
+    "le QCM.\n"
+    "• Les distracteurs et affirmations fausses doivent être plausibles mais "
+    "manifestement faux au vu de la leçon — jamais piégeux sur un détail ambigu.\n"
+    "• Court, concret, ton dynamique."
+)
+
+RECALL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "format": {"type": "string", "enum": ["qcm", "cas", "fiche"]},
+        "enonce": {"type": "string"},
+        "choix": {"type": "array", "items": {"type": "string"}},
+        "reponse": {"type": "string", "enum": ["A", "B", "C", "D"]},
+        "attendu": {"type": "string"},
+        "explication": {"type": "string"},
+        "points": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "texte": {"type": "string"},
+                    "correct": {"type": "boolean"},
+                },
+                "required": ["texte", "correct"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["format", "enonce", "choix", "reponse", "attendu", "explication", "points"],
+    "additionalProperties": False,
+}
+
+_RECALL_CONSIGNES = {
+    "qcm": (
+        "Format QCM : enonce = une question de rappel sur la leçon ; "
+        "choix = 4 propositions préfixées 'A) ', 'B) ', 'C) ', 'D) ' ; "
+        "reponse = la lettre de la seule bonne réponse ; explication = "
+        "pourquoi (1-2 phrases) ; attendu = \"\" ; points = []."
+    ),
+    "cas": (
+        "Format CAS PRATIQUE : enonce = une situation concrète en 2-3 phrases, "
+        "terminée par une question ; attendu = les éléments attendus dans une "
+        "bonne réponse, séparés par ' ; ' ; explication = la résolution modèle "
+        "en 3-4 phrases ; choix = [] ; reponse = \"A\" ; points = []."
+    ),
+    "fiche": (
+        "Format FICHE À VALIDER : points = 5 affirmations d'une ligne portant "
+        "sur la leçon, dont exactement 1 ou 2 fausses mais plausibles "
+        "(correct = false), les autres vraies (correct = true) ; enonce = la "
+        "consigne donnée à l'apprenant ; explication = une phrase de rappel du "
+        "point essentiel de la leçon ; choix = [] ; reponse = \"A\" ; attendu = \"\"."
+    ),
+}
+
+
+def generer_exercice_recall(sujet, titre_lecon, points_cles, fmt):
+    """
+    Génère l'exercice de rappel actif de fin de leçon dans le format demandé
+    ("qcm", "cas" ou "fiche"). Le mentor produit le contenu, l'apprenant
+    réagit (coche, choisit, répond court) ; la fiche finale est enregistrée
+    côté serveur quel que soit le format. Basé uniquement sur la leçon.
+    """
+    if fmt not in _RECALL_CONSIGNES:
+        raise ValueError(f"Format de rappel inconnu : {fmt}")
+    prompt = (
+        f"Leçon : {titre_lecon}\n"
+        f"Sujet : {sujet}\n"
+        "Points clés de la leçon :\n"
+        + "\n".join(f"- {p}" for p in points_cles)
+        + "\n\n"
+        + _RECALL_CONSIGNES[fmt]
+        + f"\n\nLe champ format doit valoir \"{fmt}\"."
+    )
+    client = _client()
+    response = client.chat.complete(
+        model=MODEL,
+        max_tokens=4096,
+        messages=[
+            {"role": "system", "content": RECALL_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        response_format={
+            "type": "json_schema",
+            "json_schema": {"name": "rappel", "schema": RECALL_SCHEMA, "strict": True},
+        },
+    )
+    exo = json.loads(_texte(response))
+    exo["format"] = fmt  # le format demandé prime sur ce que renvoie le modèle
+    return exo
+
+
 PLAN_SYSTEM = (
     "Tu es un concepteur de formations pour adultes, dont des personnes TDAH. "
     "Tu transformes une demande libre en plan de formation réaliste et serein.\n"

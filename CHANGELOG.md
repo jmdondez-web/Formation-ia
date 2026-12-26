@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-26
+- Rappel actif à format varié : la question ouverte écrite de fin de leçon est remplacée par un exercice tiré au hasard (QCM, cas pratique court ou fiche à cocher) — le mentor produit le contenu, l'apprenant coche / choisit / répond court (`/api/recall`, `/api/recall_answer`, exercice mis en cache par leçon).
+- Fiches enregistrées : chaque leçon terminée produit une fiche (points validés + explication), stockée dans `fiches.json` et consultable via « 💾 Mes fiches » (`/api/fiches`).
+
 ## 2026-12-15 (3)
 - Fix upload PDF depuis Google Drive (Android) : lecture locale du fichier avant envoi (un fichier Drive « virtuel » non téléchargé est détecté immédiatement avec un message explicite), envoi en octets bruts + nom en en-tête base64 (plus fiable que multipart), garde-fou > 25 Mo côté client et 60 Mo côté serveur (413 rapide).
 

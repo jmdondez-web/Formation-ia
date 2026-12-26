@@ -208,10 +208,11 @@ async function showHome() {
       <div class="bar-label">${c.done}/${c.total} leçons · ${pct}%</div>
     </button>`;
     if (c.arevoir) h += `<button class="ghost" style="margin-top:8px" onclick="startReview('${c.id}')">🔧 Réviser les ${c.arevoir} leçon${c.arevoir > 1 ? 's' : ''} ratée${c.arevoir > 1 ? 's' : ''}</button>`;
+    if (c.done) h += `<button class="ghost" style="margin-top:8px" onclick="showFiches('${c.id}')">💾 Mes fiches</button>`;
     if (c.perso) h += `<button class="ghost" style="margin-top:8px" onclick="deleteFormation('${c.id}')">🗑 Supprimer cette formation</button>`;
   }
   h += '</div>';
-  h += '<p class="hint">Choisis une piste. Chaque leçon est courte, avec un quiz corrigé et une question à laquelle tu réponds de mémoire — je t\'évalue comme un mentor.</p>';
+  h += '<p class="hint">Choisis une piste. Chaque leçon est courte, un quiz corrigé puis un exercice de rappel varié (QCM, cas pratique, fiche à valider) — je t\'évalue comme un mentor.</p>';
   app.innerHTML = h;
   const v = await api('/api/version');
   if (!v.error) app.insertAdjacentHTML('beforeend',
@@ -270,14 +271,8 @@ function render() {
   });
   h += `</div><div id="quiz-note"></div></div>`;
 
-  // Question ouverte (rappel actif) — révélée après le QCM
-  h += `<div class="card" id="recall-card" style="display:none">
-    <div class="q">✍️ ${esc(L.question_ouverte)}</div>
-    <div class="hint">Réponds de mémoire, avec tes mots. Je t'évalue sur le fond.</div>
-    <textarea id="recall" placeholder="Ta réponse..."></textarea>
-    <button class="primary" id="eval-btn" onclick="evaluateAnswer()">Évaluer ma réponse</button>
-    <div id="mentor"></div>
-  </div>`;
+  // Exercice de rappel actif (format varié) — chargé après le QCM
+  h += `<div class="card" id="recall-card" style="display:none"></div>`;
 
   h += `<button class="ghost" id="next-btn" style="display:none" onclick="next()">${state.mode === 'review' ? 'Révision suivante →' : 'Leçon suivante →'}</button>`;
   app.innerHTML = h;
@@ -306,35 +301,130 @@ async function answerQuiz(btn) {
   note.className = 'note ' + (r.correct ? 'ok' : 'bad');
   note.innerHTML = (r.correct ? '✅ <b>Bonne réponse !</b> ' : `❌ La bonne réponse était <b>${r.bonne}</b>. `) + esc(r.explication) + (r.correct ? (state.mode === 'review' ? ' 🎉 Retirée de tes révisions.' : '') : ' 🔁 Leçon ajoutée à tes révisions — on la reprendra plus tard.');
   document.getElementById('recall-card').style.display = 'block';
+  showRecall();
+}
+
+// ---------- Exercice de rappel actif : format varié (QCM, cas, fiche) ----------
+async function showRecall() {
+  const card = document.getElementById('recall-card');
+  card.innerHTML = '<div class="spin"></div>';
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const r = await api('/api/recall?cert=' + state.cert + '&index=' + state.index);
+  if (r.error) {
+    card.innerHTML = '<div class="note bad">⚠️ ' + esc(r.error) + '</div><button class="ghost" onclick="showRecall()">Réessayer</button>';
+    return;
+  }
+  let h = '';
+  if (r.format === 'qcm') {
+    h += '<div class="q">🎲 ' + esc(r.enonce) + '</div><div class="choices" id="recall-choices">';
+    r.choix.forEach((c, i) => { h += '<button class="choice" data-i="' + i + '" onclick="answerRecallQcm(this)">' + esc(c) + '</button>'; });
+    h += '</div>';
+  } else if (r.format === 'cas') {
+    h += '<div class="q">🎲 Rappel actif — cas pratique</div>' + md(r.enonce) +
+      '<div class="hint">Une ou deux phrases suffisent : le fond compte plus que la formulation.</div>' +
+      '<textarea id="recall-txt" placeholder="Ta réponse courte…"></textarea>' +
+      '<button class="primary" id="recall-btn" onclick="submitRecallCas()">Valider ma réponse</button>';
+  } else {
+    h += '<div class="q">🎲 Rappel actif — fiche à valider</div>' + md(r.enonce) +
+      '<div class="hint">Coche uniquement ce qui est juste d’après la leçon.</div><div id="recall-fiche">';
+    r.points.forEach((p, i) => {
+      h += '<label style="display:flex;gap:10px;align-items:flex-start;margin:10px 0;cursor:pointer">' +
+        '<input type="checkbox" data-i="' + i + '" style="margin-top:4px">' +
+        '<span>' + md(p).replace(/^<p>|<\/p>$/g, '') + '</span></label>';
+    });
+    h += '</div><button class="primary" id="recall-btn" onclick="submitRecallFiche()">Valider la fiche</button>';
+  }
+  h += '<div id="recall-note"></div>';
+  card.innerHTML = h;
+}
+
+function recallDone(r, noteHtml) {
+  document.getElementById('recall-note').innerHTML = noteHtml +
+    '<div class="note ok" style="margin-top:10px">💾 Fiche de la leçon enregistrée' +
+    (r.correct ? '' : ' — leçon ajoutée à tes révisions, on la reprendra plus tard') + '.</div>';
+  document.getElementById('next-btn').style.display = 'block';
   document.getElementById('recall-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-async function evaluateAnswer() {
-  const txt = document.getElementById('recall').value.trim();
-  if (!txt) {
-    const ta = document.getElementById('recall');
-    ta.focus();
-    ta.placeholder = 'Écris d\u2019abord ta réponse de mémoire \u270D\uFE0F';
+async function answerRecallQcm(btn) {
+  const letter = 'ABCD'[btn.dataset.i];
+  document.querySelectorAll('#recall-choices .choice').forEach(b => b.disabled = true);
+  const r = await api('/api/recall_answer', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ cert: state.cert, index: state.index, reponse: letter })
+  });
+  if (r.error) {
+    document.getElementById('recall-note').innerHTML = '<div class="note bad">⚠️ ' + esc(r.error) + '</div>';
+    document.querySelectorAll('#recall-choices .choice').forEach(b => b.disabled = false);
     return;
   }
-  const btn = document.getElementById('eval-btn');
+  document.querySelectorAll('#recall-choices .choice').forEach(b => {
+    const l = 'ABCD'[b.dataset.i];
+    if (l === r.bonne) b.classList.add('good'); else if (b === btn) b.classList.add('bad');
+  });
+  recallDone(r, '<div class="note ' + (r.correct ? 'ok' : 'bad') + '">' +
+    (r.correct ? '✅ <b>Juste !</b> ' : '❌ La bonne réponse était <b>' + r.bonne + '</b>. ') +
+    esc(r.feedback) + '</div>');
+}
+
+async function submitRecallCas() {
+  const txt = document.getElementById('recall-txt').value.trim();
+  if (!txt) { document.getElementById('recall-txt').focus(); return; }
+  const btn = document.getElementById('recall-btn');
   btn.disabled = true; btn.textContent = 'Le mentor réfléchit… (20-30 s)';
-  const box = document.getElementById('mentor');
-  box.innerHTML = '<div class="spin"></div>';
-  const r = await api('/api/evaluate', {
+  document.getElementById('recall-note').innerHTML = '<div class="spin"></div>';
+  const r = await api('/api/recall_answer', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ cert: state.cert, index: state.index, reponse: txt })
   });
-  if (r.error) { box.innerHTML = `<div class="note bad">⚠️ ${esc(r.error)}</div>`; btn.disabled = false; btn.textContent = 'Réessayer'; return; }
-  const pct = Math.round(r.score * 100);
-  const icon = r.correct ? '🌟' : '💡';
-  box.innerHTML = `<div class="mentor">
-    <div class="score">${icon} Score : ${pct}%</div>
-    <div>${esc(r.feedback)}</div>
-    <div class="tip">🧠 ${esc(r.conseil)}${r.correct ? '' : ' 🔁 Leçon ajoutée à tes révisions.'}</div>
-  </div>`;
-  btn.style.display = 'none';
-  document.getElementById('next-btn').style.display = 'block';
+  if (r.error) {
+    document.getElementById('recall-note').innerHTML = '<div class="note bad">⚠️ ' + esc(r.error) + '</div>';
+    btn.disabled = false; btn.textContent = 'Valider ma réponse';
+    return;
+  }
+  const pct = Math.round((r.score || 0) * 100);
+  recallDone(r, '<div class="mentor"><div class="score">' + (r.correct ? '🌟' : '💡') + ' Score : ' + pct + '%</div><div>' +
+    esc(r.feedback) + '</div>' + (r.conseil ? '<div class="tip">🧠 ' + esc(r.conseil) + '</div>' : '') + '</div>');
+}
+
+async function submitRecallFiche() {
+  const boxes = [...document.querySelectorAll('#recall-fiche input[type=checkbox]')];
+  const btn = document.getElementById('recall-btn');
+  btn.disabled = true; btn.textContent = 'Correction…';
+  const r = await api('/api/recall_answer', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ cert: state.cert, index: state.index, reponse: boxes.map(b => b.checked) })
+  });
+  if (r.error) {
+    document.getElementById('recall-note').innerHTML = '<div class="note bad">⚠️ ' + esc(r.error) + '</div>';
+    btn.disabled = false; btn.textContent = 'Valider la fiche';
+    return;
+  }
+  (r.correction || []).forEach((c, i) => {
+    const box = boxes[i]; if (!box) return;
+    box.disabled = true;
+    const lab = box.parentElement;
+    lab.style.color = (box.checked === c.correct) ? 'var(--ok)' : 'var(--err)';
+    if (!c.correct) lab.insertAdjacentHTML('beforeend', ' <span style="font-size:13px">→ affirmation fausse</span>');
+  });
+  recallDone(r, '<div class="note ' + (r.correct ? 'ok' : 'bad') + '">' +
+    (r.correct ? '✅ <b>Fiche validée !</b>' : '💡 Les points en rouge étaient à corriger.') + '</div>');
+}
+
+// ---------- Fiches enregistrées (trace pédagogique) ----------
+async function showFiches(id) {
+  app.innerHTML = '<button class="back" onclick="showHome()">← Certifications</button><div class="spin"></div>';
+  const r = await api('/api/fiches?cert=' + id);
+  if (r.error) { app.innerHTML = '<div class="card">⚠️ ' + esc(r.error) + '</div>'; return; }
+  let h = '<button class="back" onclick="showHome()">← Certifications</button>';
+  if (!(r.fiches || []).length) h += '<div class="card">Aucune fiche pour le moment : termine une leçon pour en créer une.</div>';
+  for (const f of r.fiches || []) {
+    h += '<div class="card"><div class="crumbs">' + (f.correct ? '✅' : '🔁') + ' exercice ' + esc(f.format) + '</div>' +
+      '<h3 style="margin:0 0 8px">' + esc(f.titre) + '</h3>' +
+      '<ul style="margin:0;padding-left:18px">' +
+      (f.points || []).map(p => '<li>' + md(p).replace(/^<p>|<\/p>$/g, '') + '</li>').join('') + '</ul></div>';
+  }
+  app.innerHTML = h;
 }
 
 function next() {
