@@ -83,7 +83,8 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
   `/api/certs`, `/api/lesson`, `/api/answer` (QCM), `/api/evaluate` (réponse libre),
   `/api/progress`, `/api/review` (file des leçons ratées), `/api/recall` +
   `/api/recall_answer` (exercice de rappel à format varié), `/api/fiches`
-  (fiches enregistrées), `/api/audit`
+  (fiches enregistrées), `/api/sessions` (sessions terminées d'une piste,
+  relecture en lecture seule), `/api/audit`
   (contrôle des notes avant formation), `/api/translate` (traduction FR),
   `/api/extract` (extraction de texte PDF via `pypdf`).
 - `mentor.py` — cœur IA. `generer_lecon()` et `evaluer_reponse()` appellent l'API
@@ -112,6 +113,8 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
 - `static/index.html` — SPA mobile-first, JS vanilla, thème clair/sombre, rendu
   Markdown minimal maison. Flux : choix de piste → leçon + points clés → QCM corrigé
   → exercice de rappel actif à format varié (QCM, cas pratique, fiche à cocher : tiré au hasard côté serveur, mis en cache par leçon) → fiche enregistrée → suivante.
+  « 📖 Relire une session » (accueil) réaffiche toute leçon terminée en lecture
+  seule : contenu + points clés + schéma, sans quiz ni écriture (mode reread).
 - `reminders.py` — rappels Telegram (J+1/J+3/J+7) lus depuis `web_progress.json`,
   envoyés à `TELEGRAM_CHAT_ID`, état dans `reminders_state.json`.
 
