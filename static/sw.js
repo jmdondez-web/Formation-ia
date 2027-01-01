@@ -1,5 +1,5 @@
 // Service worker Mentor IA : coquille hors ligne, API toujours réseau.
-const CACHE = 'mentor-ia-v2';
+const CACHE = 'mentor-ia-v3';
 const ASSETS = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

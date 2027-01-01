@@ -634,6 +634,28 @@ def review():
     return jsonify({"cert": cert_id, "indexes": prog.get("a_revoir", [])})
 
 
+@app.route("/api/sessions")
+def sessions():
+    """Sessions terminées d'une piste, pour relire une leçon (lecture seule :
+    aucun effet sur la progression). Les titres viennent du cache de leçons."""
+    cert_id = request.args.get("cert", "")
+    prog = _cert_progress(cert_id)
+    cache = _load(CACHE_FILE, {})
+    out = []
+    for c in prog.get("completed", []):
+        lecon = cache.get(f"{cert_id}:{c['index']}")
+        out.append(
+            {
+                "index": c["index"],
+                "ts": c.get("ts", ""),
+                "correct": bool(c.get("correct")),
+                "titre": (lecon or {}).get("titre", ""),
+            }
+        )
+    out.sort(key=lambda s: s["index"])
+    return jsonify({"cert": cert_id, "sessions": out})
+
+
 @app.route("/api/progress")
 def progress():
     cert_id = request.args.get("cert", "")

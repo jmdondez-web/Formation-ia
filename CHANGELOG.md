@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2027-01-01
+- Relecture de session : bouton « 📖 Relire une session » sur l'accueil (pistes ayant au moins une leçon terminée). Liste des sessions (titre, date, résultat), puis affichage de la leçon en lecture seule — sans quiz ni exercice de rappel, aucune écriture dans la progression, aucun appel IA (leçon servie depuis le cache). Nouvelle route `/api/sessions` (web_app.py). sw v3.
+
+## 2027-01-01
 - Schémas Mermaid pédagogiques : une leçon dont le sujet s'y prête (processus, flux, hiérarchie, cycle, relations entre composants) inclut un petit diagramme schema_mermaid (2-6 nœuds, flowchart TD/LR) ; sinon chaîne vide — un schéma gratuit est du bruit, pas de l'apprentissage. Rendu dans la SPA par un mini-moteur SVG sans dépendance externe (sous-ensemble Mermaid) : schéma vide, non parsable, cyclique ou trop gros = pas affiché, aucune erreur visible. Les leçons déjà en cache ne sont pas régénérées. sw v2.
 
 ## 2026-12-26

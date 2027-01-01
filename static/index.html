@@ -330,6 +330,7 @@ async function showHome() {
     </button>`;
     if (c.arevoir) h += `<button class="ghost" style="margin-top:8px" onclick="startReview('${c.id}')">🔧 Réviser les ${c.arevoir} leçon${c.arevoir > 1 ? 's' : ''} ratée${c.arevoir > 1 ? 's' : ''}</button>`;
     if (c.done) h += `<button class="ghost" style="margin-top:8px" onclick="showFiches('${c.id}')">💾 Mes fiches</button>`;
+    if (c.done) h += `<button class="ghost" style="margin-top:8px" onclick="showSessions('${c.id}')">📖 Relire une session</button>`;
     if (c.perso) h += `<button class="ghost" style="margin-top:8px" onclick="deleteFormation('${c.id}')">🗑 Supprimer cette formation</button>`;
   }
   h += '</div>';
@@ -379,13 +380,19 @@ function render() {
   let h = `<button class="back" onclick="showHome()">← Certifications</button>`;
   h += `<div class="bar" style="margin-bottom:12px"><i style="width:${pct}%"></i></div>`;
   h += `<div class="card content">
-    <div class="crumbs">${state.mode === 'review' ? '🔧 Révision · ' : ''}${esc(d.module)} · Leçon ${d.position + 1}/${d.total}</div>
+    <div class="crumbs">${state.mode === 'review' ? '🔧 Révision · ' : state.mode === 'reread' ? '📖 Relecture · ' : ''}${esc(d.module)} · Leçon ${d.position + 1}/${d.total}</div>
     <h3>${esc(L.titre)}</h3>
     ${md(L.contenu)}
     <div class="schema" id="lesson-schema" style="display:none"></div>
     <div class="keys"><b>À retenir</b><ul>${L.points_cles.map(p => '<li>' + md(p).replace(/^<p>|<\/p>$/g, '') + '</li>').join('')}</ul></div>
   </div>`;
 
+  if (state.mode === 'reread') {
+    // Relecture : leçon seule — pas de quiz, pas de rappel, aucun effet sur la progression.
+    h += `<p class="hint">📖 Relecture — lecture seule, ta progression ne bouge pas.</p>`;
+    h += `<button class="ghost" onclick="showSessions('${d.cert}')">← Autres sessions</button>`;
+    app.innerHTML = h;
+  } else {
   // Quiz QCM
   h += `<div class="card"><div class="q">❓ ${esc(L.quiz.question)}</div><div class="choices" id="choices">`;
   L.quiz.choix.forEach((c, i) => {
@@ -398,6 +405,7 @@ function render() {
 
   h += `<button class="ghost" id="next-btn" style="display:none" onclick="next()">${state.mode === 'review' ? 'Révision suivante →' : 'Leçon suivante →'}</button>`;
   app.innerHTML = h;
+  }
   const schemaSvg = renderSchema(L.schema_mermaid);
   if (schemaSvg) { const box = document.getElementById('lesson-schema'); box.innerHTML = schemaSvg; box.style.display = 'block'; }
 }
@@ -536,6 +544,37 @@ async function submitRecallFiche() {
 }
 
 // ---------- Fiches enregistrées (trace pédagogique) ----------
+// ---------- Relecture d'une session terminée (lecture seule) ----------
+async function showSessions(id) {
+  app.innerHTML = '<div class="spin"></div>';
+  const r = await api('/api/sessions?cert=' + id);
+  if (r.error) { app.innerHTML = '<div class="card">⚠️ ' + esc(r.error) + '</div>'; return; }
+  let h = '<button class="back" onclick="showHome()">← Certifications</button>';
+  if (!(r.sessions || []).length) {
+    h += '<div class="card">Aucune session terminée pour le moment : termine une leçon pour pouvoir la relire.</div>';
+  } else {
+    h += '<div class="card"><h3 style="margin:0 0 8px">📖 Relire une session</h3><p style="margin:0;color:var(--muted);font-size:14px">Lecture seule : la leçon s\'affiche sans quiz ni exercice, ta progression ne bouge pas.</p></div>';
+    for (const s of r.sessions) {
+      const date = s.ts ? s.ts.slice(0, 10) : '';
+      h += '<button class="cert" onclick="rereadLesson(\'' + id + '\', ' + s.index + ')">' +
+        '<h2>' + esc(s.titre || 'Leçon ' + (s.index + 1)) + '</h2>' +
+        '<p>Leçon ' + (s.index + 1) + (date ? ' · ' + date : '') + (s.correct ? ' · ✅' : ' · 🔁') + '</p></button>';
+    }
+  }
+  app.innerHTML = h;
+}
+
+async function rereadLesson(id, index) {
+  state.cert = id;
+  state.index = index;
+  state.mode = 'reread';
+  app.innerHTML = '<div class="spin"></div>';
+  const d = await api('/api/lesson?cert=' + id + '&index=' + index);
+  if (d.error || d.done) { showSessions(id); return; }
+  state.data = d;
+  render();
+}
+
 async function showFiches(id) {
   app.innerHTML = '<button class="back" onclick="showHome()">← Certifications</button><div class="spin"></div>';
   const r = await api('/api/fiches?cert=' + id);
