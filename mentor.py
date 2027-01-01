@@ -58,6 +58,15 @@ NEURO_SYSTEM = (
     "• SAILLANCE / ATTENTION (TDAH) : court (120-180 mots), rythmé, emojis pour "
     "ancrer visuellement, ton dynamique et encourageant, format varié d'une "
     "leçon à l'autre pour éviter l'habituation.\n\n"
+    "SCHÉMA MERMAID (DOUBLE CODAGE) : si et seulement si un petit diagramme "
+    "apporte un VRAI plus pédagogique — processus, flux, hiérarchie, cycle ou "
+    "relations entre composants — remplis le champ schema_mermaid en syntaxe "
+    "Mermaid flowchart (une ligne « flowchart TD » ou « flowchart LR », 2 à 6 "
+    "nœuds, formes simples « A[Texte] », flèches \"-->\" ou \"---\", libellés "
+    "\"-->|texte|\"). Les nœuds ne contiennent QUE des éléments de la leçon, "
+    "reformulés en 1-5 mots. Si le sujet ne s'y prête PAS (définition, astuce, "
+    "conseil, liste plate), schema_mermaid = \"\" : un schéma gratuit est du "
+    "bruit, pas de l'apprentissage.\n\n"
     "RÈGLES D'HONNÊTETÉ (non négociables) :\n"
     "• FACTUALITÉ AVANT TOUT : ne cherche pas à faire plaisir, ne flatte pas.\n"
     "• « Je ne sais pas » est une réponse valide : si tu n'es pas certain d'un fait, écris-le explicitement (ex. « à vérifier ») ou écarte-le.\n"
@@ -102,8 +111,11 @@ LESSON_SCHEMA = {
             "additionalProperties": False,
         },
         "question_ouverte": {"type": "string"},
+        # Schéma Mermaid optionnel (double codage) : chaîne vide si pas de
+        # vrai apport pédagogique — la SPA n'affiche alors rien.
+        "schema_mermaid": {"type": "string"},
     },
-    "required": ["titre", "contenu", "points_cles", "quiz", "question_ouverte"],
+    "required": ["titre", "contenu", "points_cles", "quiz", "question_ouverte", "schema_mermaid"],
     "additionalProperties": False,
 }
 
@@ -166,7 +178,9 @@ def generer_lecon(cert_titre, module_titre, sujet, position, total, notes=None):
             "point clé (4 choix A/B/C/D préfixés, ex. 'A) ...', une seule bonne "
             "réponse, plus une brève explication). `question_ouverte` est une "
             "question de RAPPEL ACTIF à laquelle l'apprenant répond de mémoire, "
-            "portant sur les notes."
+            "portant sur les notes. Remplis schema_mermaid UNIQUEMENT si un "
+            "schéma apporte un vrai plus pédagogique à CE sujet, avec des "
+            "éléments tirés exclusivement des notes (sinon chaîne vide)."
         )
     else:
         prompt = (
@@ -177,7 +191,9 @@ def generer_lecon(cert_titre, module_titre, sujet, position, total, notes=None):
             "`points_cles` liste 3 idées à retenir. `quiz` teste le point clé "
             "(4 choix A/B/C/D préfixés, ex. 'A) ...', une seule bonne réponse, "
             "plus une brève explication). `question_ouverte` est une question de "
-            "RAPPEL ACTIF à laquelle l'apprenant répond de mémoire, avec ses mots."
+            "RAPPEL ACTIF à laquelle l'apprenant répond de mémoire, avec ses mots. "
+            "Remplis schema_mermaid UNIQUEMENT si un schéma apporte un vrai "
+            "plus pédagogique à CE sujet (sinon chaîne vide)."
         )
     client = _client()
     response = client.chat.complete(

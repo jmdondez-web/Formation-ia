@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-01
+- Schémas Mermaid pédagogiques : une leçon dont le sujet s'y prête (processus, flux, hiérarchie, cycle, relations entre composants) inclut un petit diagramme schema_mermaid (2-6 nœuds, flowchart TD/LR) ; sinon chaîne vide — un schéma gratuit est du bruit, pas de l'apprentissage. Rendu dans la SPA par un mini-moteur SVG sans dépendance externe (sous-ensemble Mermaid) : schéma vide, non parsable, cyclique ou trop gros = pas affiché, aucune erreur visible. Les leçons déjà en cache ne sont pas régénérées. sw v2.
+
 ## 2026-12-26
 - Rappel actif à format varié : la question ouverte écrite de fin de leçon est remplacée par un exercice tiré au hasard (QCM, cas pratique court ou fiche à cocher) — le mentor produit le contenu, l'apprenant coche / choisit / répond court (`/api/recall`, `/api/recall_answer`, exercice mis en cache par leçon).
 - Fiches enregistrées : chaque leçon terminée produit une fiche (points validés + explication), stockée dans `fiches.json` et consultable via « 💾 Mes fiches » (`/api/fiches`).

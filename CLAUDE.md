@@ -89,7 +89,10 @@ de test historiques `claude` et `linux` ont été retirées le 15/12/2026.
 - `mentor.py` — cœur IA. `generer_lecon()` et `evaluer_reponse()` appellent l'API
   Mistral (`mistral-large-latest`) avec un **system prompt fondé sur les neurosciences**
   (récupération active, chunking, double codage, élaboration, répétition espacée,
-  format TDAH). Sorties JSON **garanties** via `response_format` json_schema strict (sorties structurées Mistral).
+  format TDAH). LESSON_SCHEMA inclut un champ schema_mermaid : petit flowchart
+  Mermaid SI ET SEULEMENT SI un diagramme apporte un vrai plus pédagogique, sinon
+  chaîne vide (anti-bruit) ; rendu par un mini-moteur SVG dans la SPA (renderSchema()
+  dans static/index.html), zéro dépendance externe. Sorties JSON **garanties** via `response_format` json_schema strict (sorties structurées Mistral).
   `evaluer_reponse` garde le même schéma strict EVAL_SCHEMA. `generer_exercice_recall()`
   produit l'exercice de rappel de fin de leçon en 3 formats (qcm / cas / fiche,
   `RECALL_SCHEMA` strict) : le mentor produit le contenu, l'apprenant coche ou répond court.

@@ -63,6 +63,13 @@
     background: var(--accent-soft); padding: 12px; border-radius: 12px; overflow-x: auto;
   }
   .content pre code { background: none; padding: 0; }
+  .schema { margin: 12px 0 4px; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+  .schema svg { display: block; min-width: 160px; max-width: 100%; height: auto; }
+  .schema .mnode-r { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  .schema .mnode-d { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+  .schema .mtext { fill: var(--ink); font-size: 12.5px; }
+  .schema .medge { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+  .schema .melabel { fill: var(--muted); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
   .keys { margin-top: 10px; padding: 12px 14px; background: var(--accent-soft); border-radius: 12px; }
   .keys b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); margin-bottom: 6px; }
   .keys ul { margin: 0; padding-left: 18px; }
@@ -150,6 +157,120 @@ function md(src) {
   if (inCode) html += '</code></pre>';
   return html;
 }
+
+// Mini-moteur Mermaid : sous-ensemble « flowchart TD/LR » rendu en SVG, sans
+// dépendance externe. Un schéma vide, non parsable, cyclique ou trop gros
+// n'est simplement pas affiché (jamais de bloc brut ni d'erreur visible).
+function renderSchema(src) {
+  if (!src || !src.trim()) return '';
+  const lines = src.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('%%'));
+  if (!lines.length) return '';
+  let dir = 'TD';
+  const nodes = new Map(), edges = [];
+  const nodeRe = /^([A-Za-z0-9_]+)\s*(\[([^\]]*)\]|\(([^)]*)\)|\{([^}]*)\})?$/;
+  const tokRe = /\|([^|]+)\||([A-Za-z0-9_]+\s*(?:\[[^\]]*\]|\([^)]*\)|\{[^}]*\})?)|(-{2,3}>)|(---)/g;
+  for (const line of lines) {
+    if (/^flowchart\s+(TD|TB|LR)\b/i.test(line)) { dir = /LR/i.test(line) ? 'LR' : 'TD'; continue; }
+    const seq = []; let mt; tokRe.lastIndex = 0;
+    while ((mt = tokRe.exec(line))) {
+      if (mt[1] !== undefined) seq.push({ t: 'label', v: mt[1] });
+      else if (mt[2] !== undefined) seq.push({ t: 'node', v: mt[2] });
+      else seq.push({ t: 'arrow', head: !!mt[3] });
+    }
+    let prev = null, pendLabel = '', pendArrow = null;
+    for (const tk of seq) {
+      if (tk.t === 'label') { pendLabel = tk.v; continue; }
+      if (tk.t === 'arrow') { pendArrow = tk; continue; }
+      const mm = tk.v.trim().match(nodeRe);
+      if (!mm) return '';
+      const id = mm[1], label = (mm[3] || mm[4] || mm[5] || id).trim();
+      const shape = mm[3] !== undefined ? 'rect' : (mm[4] !== undefined ? 'round' : 'diamond');
+      if (!nodes.has(id)) nodes.set(id, { id, label, shape, x: 0, y: 0, w: 0, h: 0, lines: [] });
+      else if (label !== id) nodes.get(id).label = label;
+      const cur = nodes.get(id);
+      if (prev && pendArrow) edges.push({ from: prev, to: cur, label: pendLabel.trim(), head: pendArrow.head });
+      pendLabel = ''; pendArrow = null; prev = cur;
+    }
+    if (pendArrow) return '';
+  }
+  const ids = [...nodes.values()];
+  if (ids.length < 2 || !edges.length || ids.length > 12) return '';
+  const wrap = (t, max) => {
+    const words = t.split(/\s+/); const out = []; let cur = '';
+    for (const w of words) {
+      if ((cur + ' ' + w).trim().length <= max) cur = (cur ? cur + ' ' : '') + w;
+      else { if (cur) out.push(cur); cur = w; }
+    }
+    if (cur) out.push(cur);
+    return out.length ? out : [''];
+  };
+  for (const n of ids) {
+    n.lines = wrap(n.label, 16);
+    n.w = Math.min(Math.max(...n.lines.map(l => l.length)) * 7.2 + 22, 240);
+    n.h = n.lines.length * 17 + 16;
+    if (n.shape === 'diamond') { n.w += 22; n.h += 14; }
+  }
+  const depth = new Map(ids.map(n => [n.id, 0]));
+  const maxD = ids.length - 1;
+  for (let i = 0; i < ids.length; i++) {
+    let changed = false;
+    for (const e of edges) {
+      const d = depth.get(e.from.id) + 1;
+      if (d > maxD) return '';
+      if (d > depth.get(e.to.id)) { depth.set(e.to.id, d); changed = true; }
+    }
+    if (!changed) break;
+  }
+  const layers = new Map();
+  for (const n of ids) { const d = depth.get(n.id); if (!layers.has(d)) layers.set(d, []); layers.get(d).push(n); }
+  const GAP = 34, LAYER_GAP = 74;
+  const keys = [...layers.keys()].sort((a, b) => a - b);
+  let W = 0, H = 0;
+  if (dir === 'LR') {
+    let x = 8;
+    for (const d of keys) {
+      const ly = layers.get(d); const colW = Math.max(...ly.map(n => n.w));
+      let y = 8;
+      for (const n of ly) { n.x = x + (colW - n.w) / 2; n.y = y; y += n.h + GAP; }
+      x += colW + LAYER_GAP;
+    }
+    for (const n of ids) { W = Math.max(W, n.x + n.w); H = Math.max(H, n.y + n.h); }
+  } else {
+    for (const d of keys) { const ly = layers.get(d); const totW = ly.reduce((s, n) => s + n.w, 0) + GAP * (ly.length - 1); W = Math.max(W, totW); }
+    let y = 8;
+    for (const d of keys) {
+      const ly = layers.get(d); const rowH = Math.max(...ly.map(n => n.h));
+      const totW = ly.reduce((s, n) => s + n.w, 0) + GAP * (ly.length - 1);
+      let x = (W - totW) / 2;
+      for (const n of ly) { n.x = x; n.y = y + (rowH - n.h) / 2; x += n.w + GAP; }
+      y += rowH + LAYER_GAP;
+      H = Math.max(H, y - LAYER_GAP);
+    }
+  }
+  W += 16; H += 16;
+  const escS = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let out = '<svg viewBox="0 0 ' + Math.round(W) + ' ' + Math.round(H) + '" role="img" aria-label="Schéma de la leçon" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ma" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" style="fill:var(--muted)"/></marker></defs>';
+  for (const e of edges) {
+    const a = e.from, b = e.to;
+    let x1, y1, x2, y2;
+    if (dir === 'LR') { x1 = a.x + a.w; y1 = a.y + a.h / 2; x2 = b.x; y2 = b.y + b.h / 2; }
+    else { x1 = a.x + a.w / 2; y1 = a.y + a.h; x2 = b.x + b.w / 2; y2 = b.y; }
+    out += '<line class="medge" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' + (e.head ? ' marker-end="url(#ma)"' : '') + '/>';
+    if (e.label) out += '<text class="melabel" x="' + ((x1 + x2) / 2).toFixed(1) + '" y="' + ((y1 + y2) / 2 - 5).toFixed(1) + '" text-anchor="middle">' + escS(e.label) + '</text>';
+  }
+  for (const n of ids) {
+    const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+    if (n.shape === 'diamond') {
+      out += '<polygon class="mnode-d" points="' + cx + ',' + n.y + ' ' + (n.x + n.w) + ',' + cy + ' ' + cx + ',' + (n.y + n.h) + ' ' + n.x + ',' + cy + '"/>';
+    } else {
+      out += '<rect class="mnode-r" x="' + n.x + '" y="' + n.y + '" width="' + n.w + '" height="' + n.h + '"' + (n.shape === 'round' ? ' rx="12"' : '') + '/>';
+    }
+    let ty = cy - (n.lines.length - 1) * 17 / 2 + 4.5;
+    for (const l of n.lines) { out += '<text class="mtext" x="' + cx + '" y="' + ty + '" text-anchor="middle">' + escS(l) + '</text>'; ty += 17; }
+  }
+  return out + '</svg>';
+}
+
 
 async function api(url, opts) {
   // Ne lève jamais : renvoie toujours du JSON, ou { error: "..." } en cas de souci
@@ -261,6 +382,7 @@ function render() {
     <div class="crumbs">${state.mode === 'review' ? '🔧 Révision · ' : ''}${esc(d.module)} · Leçon ${d.position + 1}/${d.total}</div>
     <h3>${esc(L.titre)}</h3>
     ${md(L.contenu)}
+    <div class="schema" id="lesson-schema" style="display:none"></div>
     <div class="keys"><b>À retenir</b><ul>${L.points_cles.map(p => '<li>' + md(p).replace(/^<p>|<\/p>$/g, '') + '</li>').join('')}</ul></div>
   </div>`;
 
@@ -276,6 +398,8 @@ function render() {
 
   h += `<button class="ghost" id="next-btn" style="display:none" onclick="next()">${state.mode === 'review' ? 'Révision suivante →' : 'Leçon suivante →'}</button>`;
   app.innerHTML = h;
+  const schemaSvg = renderSchema(L.schema_mermaid);
+  if (schemaSvg) { const box = document.getElementById('lesson-schema'); box.innerHTML = schemaSvg; box.style.display = 'block'; }
 }
 
 async function answerQuiz(btn) {
